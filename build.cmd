@@ -1,0 +1,19 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+set "NET=%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319"
+if not exist "%NET%\csc.exe" (
+  echo This build needs 64-bit Windows and .NET Framework 4.8.
+  exit /b 1
+)
+if not exist bin mkdir bin
+set "ENTRY=/target:winexe /out:bin\RecycleMiao.exe /win32icon:art\miao.ico"
+if /i "%~1"=="test" set "ENTRY=/target:exe /out:bin\Checks.exe /main:Checks tests\Checks.cs"
+"%NET%\csc.exe" /nologo /codepage:65001 /optimize+ /platform:x64 /lib:"%NET%\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll /win32manifest:app.manifest %ENTRY% src\*.cs
+if errorlevel 1 exit /b 1
+if /i "%~1"=="test" (
+  bin\Checks.exe
+  if errorlevel 1 exit /b 1
+) else (
+  echo OK: bin\RecycleMiao.exe
+)
