@@ -13,8 +13,8 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("回收喵 · RecycleMiao")]
 [assembly: AssemblyProduct("RecycleMiao")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyFileVersion("2.1.0.0")]
 
 namespace RecycleMiao
 {
@@ -27,27 +27,60 @@ namespace RecycleMiao
         readonly Stroll stroll=new Stroll();
         readonly Meals meals=new Meals();
         readonly List<Litter> spots=new List<Litter>();
-        Preferences prefs=Preferences.Load();
+        Preferences prefs;
         Point down, origin;
         double scale=1;
         readonly ContextMenu menu=new ContextMenu();
         readonly MenuItem reset,clear,mode;
+        readonly SkinLibrary library;
+        string skinId;
+        bool skinError;
 
         [STAThread] static void Main(string[] args)
         {
+            // A separate validation process can run while the desktop pet is open.
+            if(args.Length>0 && (args[0]=="--preview-skin" || args[0]=="--check-skin"))
+            {
+                Environment.ExitCode=CheckSkin(args);return;
+            }
+            bool switching=args.Length>0 && args[0]=="--skin";
+            if(switching && args.Length!=2){Environment.ExitCode=1;return;}
             bool first;
             using (var single=new System.Threading.Mutex(true,@"Local\RecycleMiao.Miao.2",out first))
             {
-                if (!first) { MessageBox.Show("回收喵已经在桌面上啦。右键小猫可以退出。","回收喵"); return; }
+                if (!first) {
+                    if(switching)Environment.ExitCode=SkinSwitch.Send(args[1]);
+                    else MessageBox.Show("回收喵已经在桌面上啦。右键小猫可以退出。","回收喵");
+                    return;
+                }
                 var app=new Application();
                 var desktop=new Desktop();
+                if(switching) {
+                    int code=desktop.SelectSkin(args[1]);
+                    if(code!=0){Environment.ExitCode=code;return;}
+                }
                 if (args.Length==2 && args[0]=="--portrait") desktop.UseLocalPhoto(args[1],null);
                 if (args.Length==4 && args[0]=="--portrait" && args[2]=="--focus") desktop.UseLocalPhoto(args[1],args[3]);
                 app.Run(desktop);
             }
         }
-        internal Desktop()
+        internal static int CheckSkin(string[] args)
         {
+            if(args.Length==0 || (args[0]=="--preview-skin" ? args.Length!=3 :
+                args[0]!="--check-skin" || args.Length!=2))return 1;
+            Atlas skin;
+            try {skin=new SkinLibrary().Load(args[1]);}catch{return 2;}
+            try {if(args.Length==3)skin.WritePreview(args[2]);}catch{return 3;}
+            return 0;
+        }
+        internal Desktop() : this(new SkinLibrary(),Preferences.Load(),Portrait.Load()) {}
+        internal Desktop(SkinLibrary skins,Preferences settings,System.Windows.Media.Imaging.BitmapSource portrait)
+        {
+            library=skins;
+            prefs=settings;
+            SourceInitialized+=delegate{
+                SkinSwitch.Listen((HwndSource)PresentationSource.FromVisual(this),SelectSkin);
+            };
             Title="回收喵";
             WindowStyle=WindowStyle.None; ResizeMode=ResizeMode.NoResize;
             AllowsTransparency=true; Background=Brushes.Transparent; Topmost=true;
@@ -55,10 +88,12 @@ namespace RecycleMiao
             Content=cat; Width=Pet.W; Height=Pet.H;
             Rect work=SystemParameters.WorkArea;
             Left=work.Right-Width-12; Top=work.Bottom-Height-6;
-            cat.Portrait=Portrait.Load();
+            Atlas.Active=library.Restore(out skinId,out skinError);
+            cat.Portrait=portrait;
             Apply();
             menu.FontFamily=new FontFamily("Microsoft YaHei UI");menu.FontSize=14;
             mode=Item("设置…",delegate { OpenSettings(); });
+            Item("更换整只猫…",delegate { PickSkin(); });
             menu.Items.Add(new Separator());
             Item("喂一张纸条  ·  试玩",delegate { TryPaper(); });
             Item("逗逗猫",delegate { if(cat.CanEat)cat.Act(Pose.Play,1.7); });
@@ -89,7 +124,10 @@ namespace RecycleMiao
             Drop+=Receive;
             timer.Tick+=delegate { Animate(); };
             timer.Interval=TimeSpan.FromMilliseconds(40);
-            Loaded+=delegate { Constrain();timer.Start();cat.Say(prefs.ModeLabel+" · 右键设置",4.2); };
+            Loaded+=delegate {
+                Constrain();timer.Start();
+                cat.Say((skinError?"已恢复原版 · ":"")+prefs.ModeLabel+(skinError?"":" · 右键设置"),4.2);
+            };
             Closed+=delegate {timer.Stop();menu.IsOpen=false;Sweep();};
         }
         void Animate()
@@ -102,6 +140,32 @@ namespace RecycleMiao
             stroll.Update(this,cat,prefs,pause);
             double ms=cat.Walking?16:cat.Active?30:63;
             if(timer.Interval.TotalMilliseconds!=ms)timer.Interval=TimeSpan.FromMilliseconds(ms);
+        }
+        void ApplySkin(string id,Atlas loaded)
+        {
+            library.Remember(id);
+            Atlas.Active=loaded;skinId=id;skinError=false;
+            cat.InvalidateVisual();cat.PetCat();cat.Say("换好啦！",1.8);
+        }
+        internal int SelectSkin(string id)
+        {
+            if(dialog||cat.Busy||cat.Eager||cat.IsMouseCaptured||menu.IsOpen)return SkinSwitch.Unavailable;
+            try {
+                var next=library.Load(id);
+                ApplySkin(id,next);
+                stroll.Rest(cat,2);
+                return 0;
+            } catch(Exception) {return 2;}
+        }
+        void PickSkin()
+        {
+            dialog=true;
+            try {
+                var picker=new Wardrobe(this,library,skinId);
+                if(picker.ShowDialog()==true)ApplySkin(picker.Chosen,picker.Preview);
+            }
+            catch(Exception ex){Warn(SkinLibrary.Problem(ex));}
+            finally{dialog=false;stroll.Rest(cat,2);}
         }
         void OpenSettings()
         {
@@ -265,7 +329,7 @@ namespace RecycleMiao
         }
         void Help()
         {
-            Warn("左键摸头，按住拖动。右键第一项进入设置。鼠标靠近或按住鼠标时小猫会停下散步。\n\n试玩不会移动文件。真回收仅限本地固定 NTFS 磁盘上单个 20 MB 内的普通文档或图片。选「直接移入回收站」会跳过程序确认，重启仍有效。如果 Windows 提示永久删除，请取消。还原请到系统回收站，不要用重要文件测试。\n\n便便最多保留 12 坨，不影响继续投喂。点击单独铲掉，或右键一键铲屎。清理和退出只移除桌面动画。");
+            Warn("左键摸头，按住拖动。右键第一项进入设置。鼠标靠近或按住鼠标时小猫会停下散步。\n\n右键「更换整只猫」可试穿皮肤。换猫请用皮肤目录，别把照片拖到小猫身上。\n\n试玩不会移动文件。真回收仅限本地固定 NTFS 磁盘上单个 20 MB 内的普通文档或图片。选「直接移入回收站」会跳过程序确认，重启仍有效。如果 Windows 提示永久删除，请取消。还原请到系统回收站，不要用重要文件测试。\n\n便便最多保留 12 坨，不影响继续投喂。点击单独铲掉，或右键一键铲屎。清理和退出只移除桌面动画。");
         }
     }
 

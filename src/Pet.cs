@@ -3,56 +3,9 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Reflection;
 
 namespace RecycleMiao
 {
-    // Frames keep the same world-space foot anchor, including the two low sleeping poses.
-    internal static class Atlas
-    {
-        internal static readonly BitmapSource[] Frames = new BitmapSource[28];
-        static readonly int[] Floor = {291,291,291,291,603,602,603,604,920,920,920,920,1234,1203,1203,1235,
-            294,294,294,294,634,634,637,635,979,946,979,979};
-        static Atlas()
-        {
-            Read("mochi",4,0); Read("stride",3,16);
-        }
-        static void Read(string name,int rows,int start)
-        {
-            using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
-            {
-                var decoder=new PngBitmapDecoder(input, BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
-                var img=new FormatConvertedBitmap(decoder.Frames[0],PixelFormats.Bgra32,null,0);
-                int w=img.PixelWidth,h=img.PixelHeight;
-                byte[] px=new byte[w*h*4];
-                img.CopyPixels(px,w*4,0);
-                // Suppress nearly invisible alpha speckles to keep transparent pixels click-through.
-                for(int i=0;i<px.Length;i+=4)
-                {
-                    int a=Math.Min(255,Math.Max(0,(px[i+3]-24)*255/211));
-                    for(int c=0;c<3;c++) px[i+c]=(byte)((px[i+c]*a+127)/255);
-                    px[i+3]=(byte)a;
-                }
-                var sheet=BitmapSource.Create(w,h,96,96,PixelFormats.Pbgra32,null,px,w*4);
-                sheet.Freeze();
-                for(int j=0;j<rows*4;j++)
-                {
-                    int x=j%4,y=j/4;
-                    var frame=new CroppedBitmap(sheet,new Int32Rect(x*w/4,y*h/rows,
-                        (x+1)*w/4-x*w/4,(y+1)*h/rows-y*h/rows));
-                    frame.Freeze(); Frames[start+j]=frame; Floor[start+j]-=y*h/rows;
-                }
-            }
-        }
-        internal static void Paint(DrawingContext dc,int frame,double x,double floor,double scale,bool mirror)
-        {
-            var image=Frames[frame];
-            double center=frame>=16 ? 198 : 155;
-            if(mirror) dc.PushTransform(new ScaleTransform(-1,1,x,0));
-            dc.DrawImage(image,new Rect(x-center*scale,floor-Floor[frame]*scale,image.PixelWidth*scale,image.PixelHeight*scale));
-            if(mirror) dc.Pop();
-        }
-    }
 
     internal enum Pose { Sit, Curious, Wash, Wave, Nap, Stretch, Play }
     internal sealed class Pet : FrameworkElement

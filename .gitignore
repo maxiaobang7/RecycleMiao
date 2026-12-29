@@ -6,5 +6,7 @@ obj/
 *.pfx
 *.log
 private/
+/skins/
+/previews/
 Thumbs.db
 Desktop.ini
