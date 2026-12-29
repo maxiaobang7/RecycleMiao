@@ -7,7 +7,7 @@ namespace RecycleMiao
     internal static class Portrait
     {
         static readonly string Dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"RecycleMiao");
-        static readonly string Cache=Path.Combine(Dir,"portrait.dat");
+        static readonly string Cache=Path.Combine(Dir,"portrait-v2.dat");
 
         // Decode as a bitmap only. Cache a resized PNG without retaining the original path or metadata.
         internal static BitmapSource Decode(string path)

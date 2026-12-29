@@ -49,7 +49,7 @@ namespace RecycleMiao
         internal Framing(Window owner,BitmapSource image)
         {
             photo=image;
-            Owner=owner; Title="回收喵 · 调整猫咪头像"; Topmost=true;
+            Owner=owner; Title="回收喵 · 调整照片挂件"; Topmost=true;
             WindowStartupLocation=WindowStartupLocation.CenterScreen;
             ResizeMode=ResizeMode.NoResize; Background=Brushes.White;
             ShowInTaskbar=false; Width=408; SizeToContent=SizeToContent.Height;
@@ -82,7 +82,7 @@ namespace RecycleMiao
             var row=new StackPanel { Orientation=Orientation.Horizontal, HorizontalAlignment=HorizontalAlignment.Center };
             var cancel=new Button { Content="取消", IsCancel=true, Width=82, Height=34 };
             var reset=new Button { Content="重置", Width=82, Height=34, Margin=new Thickness(12,0,12,0) };
-            var accept=new Button { Content="用这张头像", IsDefault=true, Width=120, Height=34 };
+            var accept=new Button { Content="使用照片", IsDefault=true, Width=120, Height=34 };
             accept.Click+=delegate { DialogResult=true; };
             reset.Click+=delegate { x=y=50; zoom.Value=1; Refresh(); };
             row.Children.Add(cancel); row.Children.Add(reset); row.Children.Add(accept);

@@ -9,7 +9,7 @@ if not exist "%NET%\csc.exe" (
 if not exist bin mkdir bin
 set "ENTRY=/target:winexe /out:bin\RecycleMiao.exe /win32icon:art\miao.ico"
 if /i "%~1"=="test" set "ENTRY=/target:exe /out:bin\Checks.exe /main:Checks tests\Checks.cs"
-"%NET%\csc.exe" /nologo /codepage:65001 /optimize+ /platform:x64 /lib:"%NET%\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll /win32manifest:app.manifest %ENTRY% src\*.cs
+"%NET%\csc.exe" /nologo /codepage:65001 /optimize+ /platform:x64 /lib:"%NET%\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll /resource:art\mochi.png,mochi /resource:art\stride.png,stride /win32manifest:app.manifest %ENTRY% src\*.cs
 if errorlevel 1 exit /b 1
 if /i "%~1"=="test" (
   bin\Checks.exe

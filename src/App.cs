@@ -8,12 +8,13 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using System.Reflection;
+using System.Collections.Generic;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("回收喵 · RecycleMiao")]
 [assembly: AssemblyProduct("RecycleMiao")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyFileVersion("2.0.0.0")]
 
 namespace RecycleMiao
 {
@@ -22,16 +23,20 @@ namespace RecycleMiao
         readonly Pet cat=new Pet();
         readonly Stopwatch clock=Stopwatch.StartNew();
         readonly DispatcherTimer timer=new DispatcherTimer();
-        bool live, dialog, moving;
+        bool dialog, moving;
+        readonly Stroll stroll=new Stroll();
+        readonly Meals meals=new Meals();
+        readonly List<Litter> spots=new List<Litter>();
+        Preferences prefs=Preferences.Load();
         Point down, origin;
         double scale=1;
         readonly ContextMenu menu=new ContextMenu();
-        readonly MenuItem toggle, reset;
+        readonly MenuItem reset,clear,mode;
 
         [STAThread] static void Main(string[] args)
         {
             bool first;
-            using (var single=new System.Threading.Mutex(true,@"Local\RecycleMiao.Miao.1",out first))
+            using (var single=new System.Threading.Mutex(true,@"Local\RecycleMiao.Miao.2",out first))
             {
                 if (!first) { MessageBox.Show("回收喵已经在桌面上啦。右键小猫可以退出。","回收喵"); return; }
                 var app=new Application();
@@ -51,24 +56,26 @@ namespace RecycleMiao
             Rect work=SystemParameters.WorkArea;
             Left=work.Right-Width-12; Top=work.Bottom-Height-6;
             cat.Portrait=Portrait.Load();
-            menu.FontFamily=new FontFamily("Microsoft YaHei UI"); menu.FontSize=14;
-            Item("喂一张小纸条  ·  试玩",delegate { TryPaper(); });
-            toggle=Item("真回收  ·  每次确认",delegate {
-                live=!live;
-                toggle.IsChecked=live;
-                cat.Say(live?"真回收已开 · 每次确认":"试玩中 · 不动文件",4);
-            });
+            Apply();
+            menu.FontFamily=new FontFamily("Microsoft YaHei UI");menu.FontSize=14;
+            mode=Item("设置…",delegate { OpenSettings(); });
             menu.Items.Add(new Separator());
-            Item("换成我家猫的头像…",delegate { PickPortrait(); });
-            reset=Item("换回小橘猫",delegate { ChangePortrait(null); });
-            Item("调整大小  ·  小 / 中 / 大",delegate { ResizeCat(); });
+            Item("喂一张纸条  ·  试玩",delegate { TryPaper(); });
+            Item("逗逗猫",delegate { if(cat.CanEat)cat.Act(Pose.Play,1.7); });
+            Item("睡个懒觉",delegate { if(cat.CanEat)cat.Act(Pose.Nap,12); });
+            clear=Item("一键铲屎",delegate { Sweep(); });
             menu.Items.Add(new Separator());
+            Item("选择猫咪照片挂件…",delegate { PickPortrait(); });
+            reset=Item("收起照片挂件",delegate { ChangePortrait(null); });
             Item("玩法与注意事项",delegate { Help(); });
             Item("退出回收喵",delegate { Close(); });
             MouseRightButtonUp+=delegate(object sender, MouseButtonEventArgs e) {
                 if (dialog || cat.IsMouseCaptured) return;
+                stroll.Rest(cat,2);
                 reset.IsEnabled=cat.Portrait!=null;
-                toggle.IsChecked=live;
+                mode.Header="设置  ·  "+prefs.ModeLabel;
+                clear.Header="一键铲屎  ·  "+spots.Count+" 坨";
+                clear.IsEnabled=spots.Count>0;
                 menu.PlacementTarget=cat;
                 menu.Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint;
                 menu.IsOpen=true;
@@ -80,40 +87,75 @@ namespace RecycleMiao
             DragEnter+=Hover; DragOver+=Hover;
             DragLeave+=delegate { cat.Eager=false; };
             Drop+=Receive;
-            timer.Tick+=delegate {
-                cat.Tick(clock.Elapsed.TotalSeconds);
-                var interval=TimeSpan.FromMilliseconds(cat.Busy || cat.Eager || cat.Now-cat.PettedAt<1 || cat.Now-cat.CleanedAt<1 ? 33 : 75);
-                if (timer.Interval!=interval) timer.Interval=interval;
-            };
-            timer.Interval=TimeSpan.FromMilliseconds(50);
-            Loaded+=delegate { timer.Start(); cat.Say("试玩中 · 右键小猫看玩法",6); };
-            Closed+=delegate { timer.Stop(); menu.IsOpen=false; };
+            timer.Tick+=delegate { Animate(); };
+            timer.Interval=TimeSpan.FromMilliseconds(40);
+            Loaded+=delegate { Constrain();timer.Start();cat.Say(prefs.ModeLabel+" · 右键设置",4.2); };
+            Closed+=delegate {timer.Stop();menu.IsOpen=false;Sweep();};
+        }
+        void Animate()
+        {
+            if(!IsVisible || WindowState==WindowState.Minimized)return;
+            cat.Tick(clock.Elapsed.TotalSeconds);
+            if(meals.Take(cat.Now)) LeaveLitter();
+            bool pause=dialog||menu.IsOpen||cat.IsMouseCaptured||cat.Busy||cat.Eager||cat.Active&&!cat.Walking||
+                Workspace.ButtonDown||Workspace.Near(this);
+            stroll.Update(this,cat,prefs,pause);
+            double ms=cat.Walking?16:cat.Active?30:63;
+            if(timer.Interval.TotalMilliseconds!=ms)timer.Interval=TimeSpan.FromMilliseconds(ms);
+        }
+        void OpenSettings()
+        {
+            dialog=true;
+            try {
+                var panel=new Options(this,prefs);
+                if(panel.ShowDialog()==true)
+                {
+                    if(prefs.Every!=panel.Result.Every)meals.Reset();
+                    prefs=panel.Result;Apply();Constrain();
+                    cat.Say(prefs.ModeLabel,3.5);
+                }
+            }
+            finally{dialog=false;}
+        }
+        void Apply()
+        {
+            var old=scale;scale=prefs.Scale;
+            cat.Direct=prefs.Mode==FeedMode.Direct;cat.HoverText=prefs.ModeLabel;
+            Width=Pet.W*scale;Height=Pet.H*scale;
+            cat.LayoutTransform=new ScaleTransform(scale,scale);
+            Left+=Pet.W*(old-scale)/2;Top+=Pet.Foot*(old-scale);
+        }
+        void LeaveLitter()
+        {
+            if(spots.Count>=Litter.Limit){cat.Say("便便满啦 · 右键可一键铲屎",2);return;}
+            var pos=new List<Rect>();
+            foreach(var s in spots)pos.Add(new Rect(s.Left,s.Top,Litter.Edge,Litter.Edge));
+            var where=Litter.Place(Workspace.Screen(this),new Point(Left+Width/2,Top+Pet.Foot*scale),scale,pos);
+            if(!where.HasValue)return;
+            var item=new Litter(this,where.Value,delegate{cat.Cleaned();});
+            item.Closed+=delegate{spots.Remove(item);};
+            spots.Add(item);item.Show();
+        }
+        void Sweep()
+        {
+            foreach(var s in spots.ToArray())if(s.IsLoaded)s.Close();
+            spots.Clear();cat.Cleaned();
         }
         MenuItem Item(string label, RoutedEventHandler click)
         {
             var m=new MenuItem { Header=label, Padding=new Thickness(9,7,12,7) };
             m.Click+=click; menu.Items.Add(m); return m;
         }
-        void ResizeCat()
-        {
-            double old=scale;
-            scale=scale==1 ? 1.35 : scale>1 ? .72 : 1;
-            Width=Pet.W*scale; Height=Pet.H*scale;
-            cat.LayoutTransform=new ScaleTransform(scale,scale);
-            Left+=Pet.W*(old-scale)/2; Top+=Pet.H*(old-scale);
-            Constrain();
-        }
         void Constrain()
         {
-            double left=SystemParameters.VirtualScreenLeft, top=SystemParameters.VirtualScreenTop;
-            Left=Math.Max(left,Math.Min(Left,left+SystemParameters.VirtualScreenWidth-Width));
-            Top=Math.Max(top,Math.Min(Top,top+SystemParameters.VirtualScreenHeight-Height));
+            var pos=Workspace.Clamp(Workspace.Screen(this),new Size(Width,Height),new Point(Left,Top));
+            Left=pos.X;Top=pos.Y;
         }
         void Press(object sender, MouseButtonEventArgs e)
         {
             if (dialog) return;
             var p=e.GetPosition(cat);
-            if (cat.OverLitter(p)) { cat.Scoop(); e.Handled=true; return; }
+            stroll.Rest(cat,2);
             if (!cat.OverCat(p)) return;
             down=cat.PointToScreen(p);
             origin=new Point(Left,Top);
@@ -123,7 +165,7 @@ namespace RecycleMiao
         void MovePet(object sender, MouseEventArgs e)
         {
             var p=e.GetPosition(cat);
-            cat.Cursor=cat.OverLitter(p) ? Cursors.Hand : cat.OverCat(p) ? Cursors.SizeAll : Cursors.Arrow;
+            cat.Cursor=cat.OverCat(p) ? Cursors.SizeAll : Cursors.Arrow;
             if (!cat.IsMouseCaptured) return;
             if (e.LeftButton!=MouseButtonState.Pressed) { cat.ReleaseMouseCapture(); return; }
             Vector delta=PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice.Transform(cat.PointToScreen(p)-down);
@@ -138,7 +180,7 @@ namespace RecycleMiao
         }
         void TryPaper()
         {
-            if (!cat.Feed()) cat.Say(cat.Full?"先帮我铲一下吧":"等一下喵",2);
+            if(!meals.Accept(cat,prefs.Every)) cat.Say("等我咽下去喵",1);
         }
         static string SingleFile(DragEventArgs e)
         {
@@ -150,7 +192,7 @@ namespace RecycleMiao
         {
             e.Handled=true; e.Effects=DragDropEffects.None; cat.Eager=false;
             if (dialog || !cat.OverCat(e.GetPosition(cat))) return;
-            if (!cat.CanEat) { cat.Say("先帮我铲一下吧",1.3); return; }
+            if (!cat.CanEat) { cat.Say("等我咽下去喵",1); return; }
             try {
                 if (SingleFile(e)==null) { cat.Say("一次只接一个文件",1.3); return; }
                 cat.Eager=true; e.Effects=DragDropEffects.Copy;
@@ -166,7 +208,7 @@ namespace RecycleMiao
                 if (file==null) return;
                 // Never return Move. Let the OLE drag finish before opening a modal dialog.
                 e.Effects=DragDropEffects.Copy;
-                if (!live) { cat.Feed(); cat.Say("试玩 · 文件还在原位",2.25); return; }
+                if (prefs.Mode==FeedMode.Play) { TryPaper(); cat.Say("试玩 · 文件还在原位",1.5); return; }
                 dialog=true;
                 Dispatcher.BeginInvoke(new Action(delegate { ConfirmAndFeed(file); }));
             }
@@ -177,9 +219,9 @@ namespace RecycleMiao
             try
             {
                 var meal=new Meal(path);
-                if (!live || !cat.CanEat || !Confirm.Ask(this,meal)) { cat.Say("没吃，留着吧",2); return; }
+                if (prefs.Mode==FeedMode.Play || !cat.CanEat || (prefs.Mode==FeedMode.Confirm && !Confirm.Ask(this,meal))) { cat.Say("没吃，留着吧",2); return; }
                 if (Bin.Recycle(meal,new WindowInteropHelper(this).Handle)) {
-                    cat.Feed(); cat.Say("已移入系统回收站",2.3);
+                    meals.Accept(cat,prefs.Every); cat.Say("已移入系统回收站",1.5);
                 } else Warn("没有确认回收成功。请先检查原位置和回收站，别重复操作。");
             }
             catch (IOException ex) { Warn(ex.Message); }
@@ -223,7 +265,7 @@ namespace RecycleMiao
         }
         void Help()
         {
-            Warn("左键摸头，按住拖动。右键可喂纸条、换头像、退出。\n\n默认试玩，拖文件只看动画。开启「真回收」后，把一份普通文档或图片拖到猫脸上，核对路径并确认。仅限本地固定 NTFS 磁盘，最大 20 MB。请用无关紧要的副本先试。若系统提示永久删除，请取消。\n\n点击便便只清理动画。还原文件请打开 Windows 回收站。回收站不是备份。重启后回到试玩模式。");
+            Warn("左键摸头，按住拖动。右键第一项进入设置。鼠标靠近或按住鼠标时小猫会停下散步。\n\n试玩不会移动文件。真回收仅限本地固定 NTFS 磁盘上单个 20 MB 内的普通文档或图片。选「直接移入回收站」会跳过程序确认，重启仍有效。如果 Windows 提示永久删除，请取消。还原请到系统回收站，不要用重要文件测试。\n\n便便最多保留 12 坨，不影响继续投喂。点击单独铲掉，或右键一键铲屎。清理和退出只移除桌面动画。");
         }
     }
 
