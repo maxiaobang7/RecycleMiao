@@ -12,8 +12,8 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("回收喵 · RecycleMiao")]
 [assembly: AssemblyProduct("RecycleMiao")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace RecycleMiao
 {
@@ -36,7 +36,8 @@ namespace RecycleMiao
                 if (!first) { MessageBox.Show("回收喵已经在桌面上啦。右键小猫可以退出。","回收喵"); return; }
                 var app=new Application();
                 var desktop=new Desktop();
-                if (args.Length==2 && args[0]=="--portrait") desktop.UseLocalPhoto(args[1]);
+                if (args.Length==2 && args[0]=="--portrait") desktop.UseLocalPhoto(args[1],null);
+                if (args.Length==4 && args[0]=="--portrait" && args[2]=="--focus") desktop.UseLocalPhoto(args[1],args[3]);
                 app.Run(desktop);
             }
         }
@@ -187,13 +188,14 @@ namespace RecycleMiao
         }
         void Warn(string message) { MessageBox.Show(this,message,"回收喵",MessageBoxButton.OK,MessageBoxImage.Information); }
         // Optional one-run photo. No command-line option can enable recycling or feed a file.
-        internal void UseLocalPhoto(string path)
+        internal void UseLocalPhoto(string path,string focus)
         {
             try {
                 if (path.Length < 4 || path[1]!=':' || path[2]!='\\' || path.IndexOf(':',2)>=0 ||
                     new DriveInfo(path.Substring(0,3)).DriveType!=DriveType.Fixed ||
                     (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0) throw new IOException();
-                cat.Portrait=Portrait.Decode(path);
+                var image=Portrait.Decode(path);
+                cat.Portrait=focus==null ? image : Framing.FromArgument(image,focus);
             }
             catch { Loaded+=delegate { cat.Say("头像没读到 · 右键重新选择",6); }; }
         }
@@ -201,7 +203,7 @@ namespace RecycleMiao
         {
             dialog=true;
             try {
-                var picker=new OpenFileDialog { Filter="猫咪图片|*.png;*.jpg;*.jpeg",Title="选择猫咪正脸，建议先裁成 4:3（仅保存在本机）" };
+                var picker=new OpenFileDialog { Filter="猫咪图片|*.png;*.jpg;*.jpeg",Title="选择猫咪照片，下一步可调整取景（仅本机）" };
                 if (picker.ShowDialog(this)==true) ChangePortrait(picker.FileName);
             }
             finally { dialog=false; }
@@ -210,6 +212,12 @@ namespace RecycleMiao
         {
             try {
                 var photo=path==null?null:Portrait.Decode(path);
+                if (photo!=null)
+                {
+                    var frame=new Framing(this,photo);
+                    if (frame.ShowDialog()!=true) return;
+                    photo=frame.View();
+                }
                 Portrait.Save(photo); cat.Portrait=photo; cat.PetCat(); cat.Say("喵，我回来啦",2);
             } catch { Warn("换装失败，请使用本地 PNG 或 JPG 正脸照，大小不超过 12 MB，并检查缓存目录是否可写。"); }
         }

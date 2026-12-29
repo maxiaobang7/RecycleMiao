@@ -41,6 +41,14 @@ class Checks
               !Meal.ValidPath(@"C:\a.txt:other.txt") && !Meal.ValidPath(@"C:\a.exe") &&
               !Meal.ValidPath(@"C:\a.lnk") && !Meal.ValidPath("C:\\a\u202epng.txt"),"unsafe paths");
         Check(Meal.ValidPath(@"D:\稿件\终稿_第8版.txt"),"ordinary file path");
+        var pic=new RenderTargetBitmap(800,600,96,96,PixelFormats.Pbgra32);
+        var selected=Framing.FromArgument(pic,"35.5,80,30");
+        Check(selected.PixelWidth==240 && selected.PixelHeight==180,"portrait focus in percent");
+        var edge=Framing.FromArgument(pic,"100,0,100");
+        Check(edge.PixelWidth==800 && edge.PixelHeight==600,"portrait bounds");
+        bool refused=false;
+        try { Framing.FromArgument(pic,"bad,0,10"); } catch(FormatException) { refused=true; }
+        Check(refused,"invalid focus rejected");
         var path=Path.GetFullPath(Path.Combine("bin", "check-"+Guid.NewGuid().ToString("N")+".txt"));
         using (var file=new FileStream(path,FileMode.CreateNew)) file.WriteByte(1);
         Meal meal;

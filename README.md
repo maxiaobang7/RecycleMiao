@@ -16,7 +16,7 @@
 
 ## 第一次玩
 
-1. 在 Releases 的 Assets 里下载 `RecycleMiao-v1.0.0-win-x64.zip`，解压后双击 `RecycleMiao.exe`。适用于 Windows 10 / 11 x64，需 .NET Framework 4.8。无需管理员权限。发布包未做商业代码签名，有疑虑可直接审阅源码后自行编译。
+1. 在 Releases 的 Assets 里下载 `RecycleMiao-v1.1.0-win-x64.zip`，解压后双击 `RecycleMiao.exe`。适用于 Windows 10 / 11 x64，需 .NET Framework 4.8。无需管理员权限。发布包未做商业代码签名，有疑虑可直接审阅源码后自行编译。
 2. **默认试玩。** 右键小猫，选「喂一张小纸条」。也可以从文件资源管理器拖一个文件到猫脸，试玩时原件留在原处。
 3. 猫蹲下、挪开后，点一下便便。清理的只有桌面动画。下一顿要等铲完才能喂。
 4. 右键可调整大小、更换头像或退出。每次启动都回到试玩。
@@ -32,15 +32,16 @@
 
 ## 我的猫
 
-右键「换成我家猫的头像…」选择本机 JPG 或 PNG。推荐正脸居中、先裁为 4:3、12 MB 以内。头像居中裁到脸框，身体、耳朵和尾巴沿用原有动画。不会自动抠图或生成新动作。仅在本机 `%LOCALAPPDATA%\RecycleMiao\portrait.dat` 保存缩放后的头像，选「换回小橘猫」清掉缓存内容，不改原图。
+右键「换成我家猫的头像…」选择本机 JPG 或 PNG，12 MB 以内。用滚轮或滑块放大，拖动照片让猫脸对准圆框，点击「用这张头像」。身体、耳朵和尾巴沿用原有动画。不会自动抠图或生成新动作。仅在本机 `%LOCALAPPDATA%\RecycleMiao\portrait.dat` 保存选中的头像区域，选「换回小橘猫」清掉缓存内容，不改原图。
 
 临时试装可用这个命令。先退出旧实例，替换成自己的本机绝对路径。这个参数仅对本次启动生效。
 
 ```powershell
 .\bin\RecycleMiao.exe --portrait "D:\Photos\cat.png"
+.\bin\RecycleMiao.exe --portrait "D:\Photos\cat.png" --focus "50,45,30"
 ```
 
-用便携版时从程序所在目录执行 `.\RecycleMiao.exe`。二次开发时请把照片和私有素材放在仓库外，切勿提交私图。
+可选参数 `--focus` 依次为中心横坐标、中心纵坐标、取景宽度，单位为原图宽高的百分比，英文逗号分隔。例子选取从左 50%、从上 45% 的位置，取原图宽度的 30%，画框为 4:3，越界时贴近边缘。使用便携版请从程序所在目录执行 `.\RecycleMiao.exe`。请把照片和私有素材放在仓库外，切勿提交私图。
 
 ## 本地开发
 
@@ -58,7 +59,7 @@
 | --- | --- |
 | [src/Pet.cs](src/Pet.cs) | 耳朵、尾巴和表情，投喂和清理动画，提示气泡 |
 | [src/App.cs](src/App.cs) | 桌面窗口、鼠标、菜单、拖放和确认框 |
-| [src/Portrait.cs](src/Portrait.cs) | 图片解码与本地缓存 |
+| [src/Portrait.cs](src/Portrait.cs) · [src/Framing.cs](src/Framing.cs) | 图片解码、取景与本地缓存 |
 | [src/Bin.cs](src/Bin.cs) | 文件筛选与 Windows 回收接口。改外观时请保留保护逻辑 |
 | [tests/Checks.cs](tests/Checks.cs) | 动画、点击区域、路径和回收回调的检查 |
 

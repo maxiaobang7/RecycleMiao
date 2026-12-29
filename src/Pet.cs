@@ -135,14 +135,19 @@ namespace RecycleMiao
             Path("M89 140 L86 145 M97 140 L94 145 M205 140 L202 145 M213 140 L210 145",null,1.8,"#F28774");
             if (Portrait!=null)
             {
-                var clip = new EllipseGeometry(new Point(151,120),76,57);
+                var clip = new EllipseGeometry(new Point(151,123),76,54);
                 d.PushClip(clip);
+                var edge=new RadialGradientBrush();
+                edge.GradientStops.Add(new GradientStop(Brushes.Black.Color,0.65));
+                edge.GradientStops.Add(new GradientStop(Brushes.Transparent.Color,1));
+                edge.Freeze();
+                d.PushOpacityMask(edge);
                 double k=Math.Max(152.0/Portrait.PixelWidth,114.0/Portrait.PixelHeight);
                 double w=Portrait.PixelWidth*k,h=Portrait.PixelHeight*k;
-                d.DrawRectangle(B(Milk),null,new Rect(75,63,152,114));
-                d.DrawImage(Portrait,new Rect(151-w/2,120-h/2,w,h));
-                Pop(); d.DrawGeometry(null,P(3.5,Ink),clip);
-                if (bite>.04) Dot(151,160,13*bite,10*bite,"#A14441",2.5);
+                d.DrawRectangle(B(Milk),null,new Rect(75,66,152,114));
+                d.DrawImage(Portrait,new Rect(151-w/2,123-h/2,w,h));
+                Pop(2);
+                if (bite>.04) { Star(64,164,.65*bite); Star(239,157,.8*bite); }
                 return;
             }
             Eye(111,blink || closed,false,hungry);
